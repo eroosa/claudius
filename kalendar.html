@@ -149,10 +149,10 @@
     display:flex;
     align-items:center;
     flex-wrap:wrap;
-    gap:10px;
-    margin-bottom:6px;
-    padding-bottom:10px;
-    border-bottom:1px solid var(--rule);
+    gap:4px;
+    margin-bottom:2px;
+    padding-bottom:4px;
+    border-bottom:0px solid var(--rule);
     font-family:var(--font-mono);
     font-size:11px;
   }
@@ -324,7 +324,7 @@
     border-bottom:1px dotted var(--azure);
     color:var(--azure);
     font-family:var(--font-mono);
-    font-size:10px;
+    font-size:12px;
     letter-spacing:0.06em;
     width:6.5em;
     padding:0 0 1px;
@@ -654,7 +654,7 @@
   footer .legend span{ margin-right:14px; }
   footer .legend b{ color:var(--brass); }
   #reformNote{ display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
-  #correctionSelect{
+  .correctionSelect{
     appearance:none;
     background:transparent;
     border:none;
@@ -665,8 +665,8 @@
     padding:0 0 1px;
     cursor:pointer;
   }
-  #correctionSelect:hover{ border-bottom-color:var(--brass); }
-  #correctionSelect:focus{ outline:none; border-bottom:1px solid var(--brass); }
+  .correctionSelect:hover{ border-bottom-color:var(--brass); }
+  .correctionSelect:focus{ outline:none; border-bottom:1px solid var(--brass); }
   .prolepticLink{
     color:var(--azure);
     text-decoration:none;
@@ -771,6 +771,14 @@
         <label>Appointments</label>
         <div id="apptList"></div>
         <button class="dp-add" id="apptAdd">+ add appointment</button>
+        <div class="remindergroup">
+          <label class="remLabel" for="remindersToggle">
+            <input type="checkbox" id="remindersToggle"> remind
+          </label>
+        <input type="number" id="remindLeadInput" min="1" max="180" value="15">
+        <span class="remLabel">min before</span>
+        </div>
+        <div class="reminder-toast" id="reminderToast" hidden></div>
       </div>
 
       <div class="dp-section">
@@ -784,13 +792,7 @@
   </div>
 
   <div class="databar">
-    <button id="exportTxtBtn" type="button">export .txt</button>
-    <button id="exportIcsBtn" type="button">export .ics</button>
-    <button id="importTxtBtn" type="button">import .txt</button>
-    <input type="file" id="importFileTxt" accept=".txt,text/plain" hidden>
-    <button id="importIcsBtn" type="button">import .ics</button>
-    <input type="file" id="importFileIcs" accept=".ics,.ical,text/calendar" hidden>
-    <span class="databar-status" id="importStatus"></span>
+    <span class="remLabel">*-Federal holiday</span>
     <span class="databar-sep"></span>
     <div class="zoomgroup">
       <button id="zoomOutBtn" type="button" title="Smaller text">A&minus;</button>
@@ -798,35 +800,37 @@
       <button id="zoomInBtn" type="button" title="Larger text">A+</button>
     </div>
     <span class="databar-sep"></span>
-    <div class="remindergroup">
-      <label class="remLabel" for="remindersToggle">
-        <input type="checkbox" id="remindersToggle"> remind
-      </label>
-      <input type="number" id="remindLeadInput" min="1" max="180" value="15">
-      <span class="remLabel">min before</span>
-    </div>
-    <div class="reminder-toast" id="reminderToast" hidden></div>
+    <button id="exportTxtBtn" type="button">export .txt</button>
+    <button id="exportIcsBtn" type="button">export .ics</button>
+    <button id="importTxtBtn" type="button">import .txt</button>
+    <input type="file" id="importFileTxt" accept=".txt,text/plain" hidden>
+    <button id="importIcsBtn" type="button">import .ics</button>
+    <input type="file" id="importFileIcs" accept=".ics,.ical,text/calendar" hidden>
+    <span class="databar-status" id="importStatus"></span>
   </div>
 
-  <footer>
+  <div class="databar">
     <div class="legend" title="Developed by Earl Roosa, with assistance from Claude. earlroosa@gmail.com">
-      <span>
       <a href="https://en.wikipedia.org/wiki/Julian_day" target="_blank" rel="noopener" class="prolepticLink"
         title="Julian days enumerate an epoch of 3 calendric cycles.">
-        JDN = Julian Day Number, noon-to-noon count since Jan 1, 4713 BCE.
+        JDN = Julian Day Number, counted from Jan 1, 4713 BCE.
       </a>
     </div>
+    <span class="databar-sep"></span>
     <div id="reformNote">
       <a href="https://en.wikipedia.org/wiki/Proleptic_Julian_calendar" target="_blank" rel="noopener" class="prolepticLink"
          title="Proleptic: a calendar's rules extended backward to dates before it actually existed. The Julian calendar was genuinely in use starting 45 BCE; before that, dates here are proleptic Julian.">Proleptic Julian</a>
       calendar until 45 BCE, Julian until 
-      <select id="correctionSelect">
+      <select id="correctionSelect" class=correctionSelect>
         <option value="gregorian">Gregorian</option>
         <option value="anglican">Anglican</option>
       </select>
       correction of
-      <span id="reformDate">1582-10-15</span>
+      <span id="reformDate" class=correctionSelect>1582-10-15</span>
     </div>
+  </div>
+
+  <footer>
   </footer>
 </div>
 
@@ -928,8 +932,8 @@ function Easter(year){
       d=Remainder((h-u+x+m+19),32);
   return ToJul(year,m,d);
 }
-function GoodFriday(year){ return Easter(year)-2; }
-function AshWednesday(year){ return Easter(year)-46; }
+//function GoodFriday(year){ return Easter(year)-2; }
+//function AshWednesday(year){ return Easter(year)-46; }
 
 // Rosh Hashanah (Bill Gosper / UT Austin algorithm, as in kalends.js)
 function RoshHashanah(year){
@@ -1161,6 +1165,18 @@ function nthWeekdayOfMonth(year,month,weekday,n){
     return last - delta2 + (n+1)*7;
   }
 }
+
+function boundWeekday(year,month,weekday,n){
+  var first = ToJul(year,month,n);
+  var firstDow = ((first % 7) + 1) % 7; // Sun=0, verified against known dates
+  if (firstDow > weekday){
+    var delta = (weekday + 7) - firstDow;
+  } else {
+    var delta = weekday - firstDow;
+  }
+  return first + delta;
+}
+
 function fixedDate(year,month,day){ try { return ToJul(year,month,day); } catch(e){ return -1; } }
 
 /* ISO 8601 week number: weeks start Monday, week 1 is the week containing
@@ -1225,9 +1241,19 @@ function repeatingApptsForRange(jStart, jEnd){
 }
 
 function pushHoliday(H,jd,name){
-  if (jd == null || jd < 0) return;
+  if (jd == null || jd < 2400000) return;
   if (!H[jd]) H[jd] = [];
   H[jd].push(name);
+}
+
+function nonSundayHoliday(H, year, month, day, name){
+  var jd = fixedDate(year, month, day);
+  if (jd < 0) return;
+  var dow = ((jd % 7) + 1) % 7; // 0=Sun..6=Sat
+  if (dow === 0) {
+    jd += 1;
+  } // Sunday -> following Monday
+  pushHoliday(H, jd, name);
 }
 
 function observedFixedHoliday(H, year, month, day, name){
@@ -1247,41 +1273,63 @@ function observedFixedHoliday(H, year, month, day, name){
     pushHoliday(H, jd, label);
   } // Saturday -> preceding Friday
 }
+
 function federalHolidays(year){
   var H = {};
-  observedFixedHoliday(H, year,1,1,   "New Year's Day");
-  pushHoliday(H, nthWeekdayOfMonth(year,1,DOW_MO,3),  "ML King Day");
-  pushHoliday(H, nthWeekdayOfMonth(year,2,DOW_MO,3),  "Washington's birthday");
+  observedFixedHoliday(H, year,1,1,                   "*New Year's Day");
+  pushHoliday(H, nthWeekdayOfMonth(year,1,DOW_MO,3),  "*ML King Day");
+  pushHoliday(H, nthWeekdayOfMonth(year,2,DOW_MO,3),  "*Washington's birthday");
   pushHoliday(H, nthWeekdayOfMonth(year,3,DOW_SU,2),  "Daylight Saving");
-  pushHoliday(H, nthWeekdayOfMonth(year,5,DOW_MO,-1), "Memorial Day");
-  observedFixedHoliday(H, year,6,19,  "Juneteenth");
-  observedFixedHoliday(H, year,7,4,   "Independence Day");
-  pushHoliday(H, nthWeekdayOfMonth(year,9,DOW_MO,1),  "Labor Day");
-  pushHoliday(H, nthWeekdayOfMonth(year,10,DOW_MO,2), "Columbus Day");
-  pushHoliday(H, nthWeekdayOfMonth(year,11,DOW_SU,1),  "Standard Time");
-  observedFixedHoliday(H, year,11,11, "Armistice Day");
-  pushHoliday(H, nthWeekdayOfMonth(year,11,DOW_TH,4), "Thanksgiving");
-  observedFixedHoliday(H, year,12,25, "Christmas");
-  pushHoliday(H, fixedDate(year,1,15), "ML King Jr");
-  pushHoliday(H, fixedDate(year,2,12), "Lincoln");
-  pushHoliday(H, fixedDate(year,2,22), "Washington");
+  pushHoliday(H, nthWeekdayOfMonth(year,5,DOW_MO,-1), "*Memorial Day");
+  observedFixedHoliday(H, year,6,19,                  "*Juneteenth");
+  observedFixedHoliday(H, year,7,4,                   "*Independence Day");
+  pushHoliday(H, nthWeekdayOfMonth(year,9,DOW_MO,1),  "*Labor Day");
+  pushHoliday(H, nthWeekdayOfMonth(year,10,DOW_MO,2), "*Columbus Day");
+  pushHoliday(H, nthWeekdayOfMonth(year,11,DOW_SU,1), "Standard Time");
+  observedFixedHoliday(H, year,11,11,                 "*Armistice Day");
+  pushHoliday(H, nthWeekdayOfMonth(year,11,DOW_TH,4), "*Thanksgiving");
+  observedFixedHoliday(H, year,12,25,                 "*Christmas");
+// 'political holidays', more like civic observations:
+  if (year % 2 == 0) {
+    pushHoliday(H, boundWeekday(year,11,DOW_TU,2),  "Election Day");
+  }
+  if (year % 4 == 1) {
+    nonSundayHoliday(H, year,1,20, "Inauguration Day");
+  }
+// not 'Federal' holidays at all, but things we observe:
+  pushHoliday(H, fixedDate(year,1,15),  "ML King Jr");
+  pushHoliday(H, fixedDate(year,2,12),  "Lincoln");
+  pushHoliday(H, fixedDate(year,2,22),  "Washington");
+  pushHoliday(H, fixedDate(year,5,8),   "V-E Day");
+  pushHoliday(H, fixedDate(year,6,14),  "Flag Day");
+  pushHoliday(H, fixedDate(year,8,15),  "V-J Day");
+  pushHoliday(H, fixedDate(year,9,11),  "9-11");
+  pushHoliday(H, fixedDate(year,12,7),  "Pearl Harbor");
   return H;
 }
 function religiousHolidays(year){
   var H = {};
   pushHoliday(H, Easter(year),        "Easter");
-  pushHoliday(H, GoodFriday(year),    "Good Friday");
-  pushHoliday(H, AshWednesday(year),  "Ash Wednesday");
+  pushHoliday(H, Easter(year)-2,      "*Good Friday");
+  pushHoliday(H, Easter(year)-46,     "Ash Wednesday");
+  pushHoliday(H, Easter(year)-47,     "Mardi Gras");
+  pushHoliday(H, Easter(year)+49,     "Pentecost");
   pushHoliday(H, OrthodoxEaster(year),"Orthodox Easter");
   pushHoliday(H, RoshHashanah(year),  "Rosh Hashanah");
   pushHoliday(H, YomKippur(year),     "Yom Kippur");
   pushHoliday(H, Passover(year),      "Passover");
   pushHoliday(H, Purim(year),         "Purim");
   pushHoliday(H, Chanukah(year),      "Chanukah");
+  pushHoliday(H, fixedDate(year,1,6),   "Epiphany");
+  pushHoliday(H, fixedDate(year,3,17),  "St Patrick");
+  pushHoliday(H, fixedDate(year,10,31), "Halloween");
+  pushHoliday(H, fixedDate(year,11,1),  "All Saints");
+  pushHoliday(H, fixedDate(year,12,1),  "Advent");
   return H;
 }
 function holidaysForRange(jStart,jEnd){
   var out = {};
+  if (jStart > 2400000) {
   var yStart = FromJul(jStart).y, yEnd = FromJul(jEnd).y;
   for (var y = yStart-1; y <= yEnd+1; y++){
     var f = federalHolidays(y), r = religiousHolidays(y);
@@ -1292,6 +1340,7 @@ function holidaysForRange(jStart,jEnd){
   for (var k3 in islamic){
     if (!out[k3]) out[k3] = [];
     out[k3].push(islamic[k3]);
+  }
   }
   return out;
 }
@@ -1523,6 +1572,15 @@ function goToMonthYear(){
   clampView();
   render();
 }
+
+function goToCorrection(){
+  var input = document.getElementById('reformDate');
+  viewY = GDY1;
+  viewM = GDM1;
+  clampView();
+  render();
+}
+document.getElementById('reformDate').addEventListener('click', goToCorrection);
 
 function populateGotoMonth(){
   var gm = document.getElementById('gotoMonth');
@@ -2013,7 +2071,7 @@ function openDayPanel(jd, parts, holidayName, moonInfo, seasonInfo, recurringLis
   document.getElementById('dpDate').textContent = dow + ', ' + MonthName[parts.m] + ' ' + parts.d + ', ' + parts.y;
   document.getElementById('dpJdn').textContent = 'JDN ' + jd;
   document.getElementById('dpIso').textContent = 'ISO week ' + pad(iso.week,2);
-  document.getElementById('dpBuild').textContent = 'build 20261025_44_07:05:30';
+  document.getElementById('dpBuild').textContent = 'build 20261102_45_21:48:49';
   document.getElementById('dpHoliday').textContent = holidayName || '';
   document.getElementById('dpMoon').textContent = moonInfo ? (moonInfo.glyph + ' ' + moonInfo.label + ' \u2014 ' + moonInfo.time) : '';
   document.getElementById('dpSeason').textContent = seasonInfo ? (seasonInfo.label + ' \u2014 ' + seasonInfo.time) : '';
