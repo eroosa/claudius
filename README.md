@@ -9,3 +9,10 @@ If you want to run these on a phone, you need Termux, and I can't get into that 
 
 Kalendar is a revision of kalends-calendar.  It corrects U.S. observance of holidays that fall on weekends, which slide either 
 forward (Sunday to Monday) or backward (Saturday to Friday), and adds a report of the ISO week numbers of the month shown.
+
+Federal holiday observance has gotten fiddly:  anything that falls on a Sunday has migrated to Monday for some time, but more
+recently, Saturday holidays move to Friday.  Election day and Inauguration day have their own rules, although they aren't 
+really holidays for most people.  I like having a reliable place to look for these, and major religious holidays, and the 
+season changes, and the 'standard' time changes, which keep changing! 
+
+Mostly these days, I use it for a diary.  It's very private.  
