@@ -326,8 +326,6 @@
     font-family:var(--font-mono);
     font-size:12px;
     letter-spacing:0.06em;
-    width:6.5em;
-    padding:0 0 1px;
     cursor:text;
     -moz-appearance:textfield;
   }
@@ -861,6 +859,12 @@ function setCorrection(mode){
   }
 }
 
+/* Gregory's fix for leap year was to leave it out every hundred years, but put it back in on the 400th.
+    That rule is pretty accurate, but a couple of calendars (Persian I think being one) improve on it.  We can get
+    much closer to reality by leaving it out of the 4000th year.  Claude went to a lot of trouble to make it
+    happen symmetrically, in ToJul/FromJul.  I'm not worried about anyone pointing out the discrepancy between
+    my February 4000 and the one printed at Barnes&Noble. 
+ */
 function LeapYear(y){
   if (y > GDY1) return ((y % 4 === 0) && ((y % 4000 !== 0) && ((y % 100 !== 0) || (y % 400 === 0)))) ? 1 : 0;
   return (Math.abs(y) % 4 === 0) ? 1 : 0;
@@ -888,10 +892,13 @@ function ToJul(y,m,d){
     r = Math.floor((367*(m-2-(n*12)))/12); j += r;
     r = Math.floor(3*Math.floor((y+4900+n)/100)/4); j -= r;
     if (j < (GREGORYDAY1 - GDFIX)) j += GDFIX;
+    // 4000-year rule (as in LeapYear): years divisible by 4000 are not leap, so every
+    // such year already passed (its Feb 29 is skipped) pulls later dates back one day.
+    j -= Math.floor((y - (m < 3 ? 1 : 0)) / 4000);
   }
   return j;
 }
-function FromJul(j){
+function FromJulBase(j){
   var t1,t2,ly,y,m,d,i,n;
   if (j < GREGORYDAY1){
     t1 = j + 1095;
@@ -917,6 +924,21 @@ function FromJul(j){
     y = ly - (ly < 1 ? 1 : 0);
   }
   return {y:y, m:m, d:d};
+}
+// Inverse of ToJul including the 4000-year rule: undo the skipped Feb 29s, then
+// convert with the plain Gregorian inverse above. Iterates because the number of
+// skipped days depends on the date being found.
+function FromJul(j){
+  var p = FromJulBase(j);
+  if (p.y < 4000) return p;
+  var K = 0;
+  for (;;){
+    var Kn = Math.floor((p.y - ((p.m < 2 || (p.m === 2 && p.d < 29)) ? 1 : 0)) / 4000);
+    if (Kn <= K) break;
+    K = Kn;
+    p = FromJulBase(j + K);
+  }
+  return p;
 }
 function Quotient(x,y){ var q = x/y; return q > 0 ? Math.floor(q) : Math.ceil(q); }
 function Remainder(x,y){ return x - (y*Math.floor(x/y)); }
@@ -1278,17 +1300,17 @@ function federalHolidays(year){
   var H = {};
   observedFixedHoliday(H, year,1,1,                   "*New Year's Day");
   pushHoliday(H, nthWeekdayOfMonth(year,1,DOW_MO,3),  "*ML King Day");
-  pushHoliday(H, nthWeekdayOfMonth(year,2,DOW_MO,3),  "*Washington's birthday");
-  pushHoliday(H, nthWeekdayOfMonth(year,3,DOW_SU,2),  "Daylight Saving");
+  pushHoliday(H, nthWeekdayOfMonth(year,2,DOW_MO,3),  "*Washington's Birthday");
   pushHoliday(H, nthWeekdayOfMonth(year,5,DOW_MO,-1), "*Memorial Day");
   observedFixedHoliday(H, year,6,19,                  "*Juneteenth");
   observedFixedHoliday(H, year,7,4,                   "*Independence Day");
   pushHoliday(H, nthWeekdayOfMonth(year,9,DOW_MO,1),  "*Labor Day");
   pushHoliday(H, nthWeekdayOfMonth(year,10,DOW_MO,2), "*Columbus Day");
-  pushHoliday(H, nthWeekdayOfMonth(year,11,DOW_SU,1), "Standard Time");
   observedFixedHoliday(H, year,11,11,                 "*Armistice Day");
   pushHoliday(H, nthWeekdayOfMonth(year,11,DOW_TH,4), "*Thanksgiving");
   observedFixedHoliday(H, year,12,25,                 "*Christmas");
+  pushHoliday(H, nthWeekdayOfMonth(year,3,DOW_SU,2),  "Daylight Saving");
+  pushHoliday(H, nthWeekdayOfMonth(year,11,DOW_SU,1), "Standard Time");
 // 'political holidays', more like civic observations:
   if (year % 2 == 0) {
     pushHoliday(H, boundWeekday(year,11,DOW_TU,2),  "Election Day");
@@ -1304,27 +1326,29 @@ function federalHolidays(year){
   pushHoliday(H, fixedDate(year,6,14),  "Flag Day");
   pushHoliday(H, fixedDate(year,8,15),  "V-J Day");
   pushHoliday(H, fixedDate(year,9,11),  "9-11");
+  pushHoliday(H, fixedDate(year,12,5),  "Krampusnacht");
+  pushHoliday(H, fixedDate(year,12,6),  "St Nicholas");
   pushHoliday(H, fixedDate(year,12,7),  "Pearl Harbor");
   return H;
 }
 function religiousHolidays(year){
   var H = {};
-  pushHoliday(H, Easter(year),        "Easter");
-  pushHoliday(H, Easter(year)-2,      "*Good Friday");
-  pushHoliday(H, Easter(year)-46,     "Ash Wednesday");
-  pushHoliday(H, Easter(year)-47,     "Mardi Gras");
-  pushHoliday(H, Easter(year)+49,     "Pentecost");
-  pushHoliday(H, OrthodoxEaster(year),"Orthodox Easter");
-  pushHoliday(H, RoshHashanah(year),  "Rosh Hashanah");
-  pushHoliday(H, YomKippur(year),     "Yom Kippur");
-  pushHoliday(H, Passover(year),      "Passover");
-  pushHoliday(H, Purim(year),         "Purim");
-  pushHoliday(H, Chanukah(year),      "Chanukah");
+  pushHoliday(H, Easter(year),          "Easter");
+  pushHoliday(H, Easter(year)-2,        "Good Friday (NYSE)");
+  pushHoliday(H, Easter(year)-46,       "Ash Wednesday");
+  pushHoliday(H, Easter(year)-47,       "Mardi Gras");
+  pushHoliday(H, Easter(year)+49,       "Pentecost");
+  pushHoliday(H, OrthodoxEaster(year),  "Orthodox Easter");
+  pushHoliday(H, RoshHashanah(year),    "Rosh Hashanah");
+  pushHoliday(H, YomKippur(year),       "Yom Kippur");
+  pushHoliday(H, Passover(year),        "Passover");
+  pushHoliday(H, Purim(year),           "Purim");
+  pushHoliday(H, Chanukah(year),        "Chanukah");
   pushHoliday(H, fixedDate(year,1,6),   "Epiphany");
   pushHoliday(H, fixedDate(year,3,17),  "St Patrick");
   pushHoliday(H, fixedDate(year,10,31), "Halloween");
   pushHoliday(H, fixedDate(year,11,1),  "All Saints");
-  pushHoliday(H, fixedDate(year,12,1),  "Advent");
+  pushHoliday(H, boundWeekday(year,11,DOW_SU,27), "Advent"); // 1st Sunday of Advent = Sunday nearest Nov 30
   return H;
 }
 function holidaysForRange(jStart,jEnd){
@@ -1685,11 +1709,47 @@ function saveSettings(){
   }
 }
 
+var dayDataReady = true;   // false while a storage-API load is unresolved; saves are blocked until it resolves
+function parseDayData(res){
+  if (res && res.value){ try { return JSON.parse(res.value) || {}; } catch(e){ return {}; } }
+  return {};
+}
+// Late-arriving stored data is merged with anything entered during the wait,
+// so neither side overwrites the other.
+function mergeLoaded(loaded){
+  Object.keys(dayData).forEach(function(k){
+    var sd = dayData[k], ld = loaded[k];
+    if (!ld){ loaded[k] = sd; return; }
+    ld.appts = (ld.appts || []).concat(sd.appts || []);
+    var sn = (sd.notes || '').trim(), ln = (ld.notes || '').trim();
+    if (sn && sn !== ln) ld.notes = ln ? ln + '\n' + sn : sn;
+  });
+}
 function loadDayData(){
   if (hasStorageApi()){
-    withTimeout(window.storage.get(STORAGE_KEY, false), 900).then(function(res){
-      if (res && res.value){ try { dayData = JSON.parse(res.value) || {}; } catch(e){ dayData = {}; } }
+    var timedOut = false, done = false;
+    dayDataReady = false;
+    var getP;
+    try { getP = Promise.resolve(window.storage.get(STORAGE_KEY, false)); }
+    catch(e){ getP = Promise.reject(e); }
+    var timer = setTimeout(function(){
+      if (done) return;
+      timedOut = true;
+      render();   // show the calendar now; saving stays blocked until the load resolves
+      showImportStatus('storage slow \u2014 edits not saved yet');
+    }, 900);
+    getP.then(parseDayData, function(){ return {}; }).then(function(loaded){
+      done = true; clearTimeout(timer);
+      if (timedOut) mergeLoaded(loaded);
+      dayData = loaded;
+      dayDataReady = true;
+      if (activeJDN != null){
+        var d = getDay(activeJDN);
+        renderApptRows(d.appts || []);
+        document.getElementById('dpNotes').value = d.notes || '';
+      }
       render();
+      if (timedOut) saveDayData();
     });
   } else {
     try {
@@ -1701,18 +1761,20 @@ function loadDayData(){
 }
 
 function saveDayData(){
+  if (hasStorageApi() && !dayDataReady) return false;   // never overwrite stored data we haven't read yet
   var json = JSON.stringify(dayData);
   if (hasStorageApi()){
     window.storage.set(STORAGE_KEY, json, false).catch(function(){});
   } else {
     try { localStorage.setItem(STORAGE_KEY, json); } catch(e){ /* no-op */ }
   }
+  return true;
 }
 
 function scheduleSave(){
   clearTimeout(saveTimer);
   saveTimer = setTimeout(function(){
-    saveDayData();
+    if (saveDayData() === false) return;
     var el = document.getElementById('dpSaved');
     if (el){
       el.classList.add('show');
@@ -1773,14 +1835,19 @@ function checkReminders(){
   var now = new Date();
   var jd = ToJul(now.getFullYear(), now.getMonth()+1, now.getDate());
   if (jd !== remindedForJDN){ remindedKeys = {}; remindedForJDN = jd; }
+  var items = [];
   var day = dayData[jd];
-  if (!day || !day.appts || !day.appts.length) return;
-  day.appts.forEach(function(a, idx){
+  if (day && day.appts) day.appts.forEach(function(a, idx){ items.push({ a: a, key: jd + ':' + idx }); });
+  // recurring instances landing on today (origin day is covered above)
+  var rec = repeatingApptsForRange(jd, jd)[jd] || [];
+  rec.forEach(function(r){ items.push({ a: r, key: 'r:' + r.originJDN + ':' + r.idx }); });
+  items.forEach(function(it){
+    var a = it.a;
     if (!a.time) return;
     var parts = a.time.split(':');
     var apptDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseInt(parts[0],10), parseInt(parts[1],10), 0, 0);
     var diffMin = (apptDate.getTime() - now.getTime()) / 60000;
-    var key = jd + ':' + idx;
+    var key = it.key;
     if (diffMin <= remindLeadMin && diffMin > -2 && !remindedKeys[key]){
       remindedKeys[key] = true;
       var when = diffMin <= 0 ? 'now' : ('in ' + Math.round(diffMin) + ' min');
@@ -1797,6 +1864,9 @@ function checkReminders(){
    HHMI is the appointment's zero-padded hour+minute (e.g. 0930).
    Two sentinel values cover the cases a clock time can't express:
      8888  -- an appointment with no set time
+     7777  -- an all-day appointment
+   An appointment line may begin its text with [repeat:FREQ] (daily, weekly,
+   monthly, monthlyWeekday, yearly, yearlyWeekday) to carry its recurrence.
      9999  -- a free-text note for that day (not an appointment)
    A bare YYYYMMDD<text> line (8 digits, no time) is also accepted on
    import and treated the same as the 9999 note case, for compatibility
@@ -1836,7 +1906,7 @@ function showImportStatus(msg){
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(showImportStatus._t);
-  showImportStatus._t = setTimeout(function(){ el.classList.remove('show'); }, 3500);
+  showImportStatus._t = setTimeout(function(){ el.classList.remove('show'); }, 6000);
 }
 
 /* ---- custom text format ---- */
@@ -1850,8 +1920,9 @@ function exportText(){
     var day = dayData[jdStr];
     (day.appts || []).forEach(function(a){
       if (!a.text && !a.time && !a.allDay) return;
-      var hhmi = (a.time && !a.allDay) ? a.time.replace(':','') : '8888';
-      lines.push(dateStr + hhmi + (a.text || ''));
+      var hhmi = a.allDay ? '7777' : (a.time ? a.time.replace(':','') : '8888');
+      var rp = (a.repeat && a.repeat.freq) ? '[repeat:' + a.repeat.freq + ']' : '';
+      lines.push(dateStr + hhmi + rp + (a.text || ''));
     });
     if (day.notes && day.notes.trim()){
       day.notes.split('\n').forEach(function(nline){
@@ -1862,6 +1933,20 @@ function exportText(){
   downloadBlob(lines.join('\n') + '\n', 'kalends-export-' + stampForFilename() + '.txt', 'text/plain');
   showImportStatus('exported ' + lines.length + ' line(s)');
 }
+
+var importSkipped = 0, importApprox = 0;
+var REPEAT_FREQS = { daily:1, weekly:1, monthly:1, monthlyWeekday:1, yearly:1, yearlyWeekday:1 };
+
+// ToJul never throws and happily normalises 2026-13-45 into some other date,
+// so validate by round-tripping. Returns the JDN, or -1 if the date doesn't exist
+// (including the days skipped by the calendar reform).
+function validDate(y, mo, da){
+  if (!(mo >= 1 && mo <= 12 && da >= 1 && da <= 31)) return -1;
+  var jd = ToJul(y, mo, da);
+  var p = FromJul(jd);
+  return (p.y === y && p.m === mo && p.d === da) ? jd : -1;
+}
+function validTime(hh, mi){ return hh >= 0 && hh <= 23 && mi >= 0 && mi <= 59; }
 
 function importText(text){
   var lines = text.split(/\r\n|\r|\n/);
@@ -1879,16 +1964,27 @@ function importText(text){
     var mo = parseInt(digits.substr(4,2),10);
     var da = parseInt(digits.substr(6,2),10);
     var hhmi = digits.substr(8,4);
-    var jd;
-    try { jd = ToJul(y,mo,da); } catch(e){ return; }
+    var jd = validDate(y, mo, da);
+    if (jd < 0){ importSkipped++; return; }
     if (hhmi === '9999'){
       var d1 = ensureDay(jd);
       d1.notes = (d1.notes ? d1.notes + '\n' : '') + txt;
-    } else if (hhmi === '8888'){
-      ensureDay(jd).appts.push({ time:'', text: txt });
     } else {
-      var hh = hhmi.substr(0,2), mi = hhmi.substr(2,2);
-      ensureDay(jd).appts.push({ time: hh + ':' + mi, text: txt });
+      var rep = null;
+      var rm = txt.match(/^\[repeat:(\w+)\]/);
+      if (rm && Object.prototype.hasOwnProperty.call(REPEAT_FREQS, rm[1])){
+        rep = { freq: rm[1] };
+        txt = txt.substring(rm[0].length);
+      }
+      if (hhmi === '8888'){
+        ensureDay(jd).appts.push({ time:'', text: txt, repeat: rep });
+      } else if (hhmi === '7777'){
+        ensureDay(jd).appts.push({ time:'', text: txt, allDay: true, repeat: rep });
+      } else {
+        var hh = parseInt(hhmi.substr(0,2),10), mi = parseInt(hhmi.substr(2,2),10);
+        if (!validTime(hh, mi)){ importSkipped++; return; }
+        ensureDay(jd).appts.push({ time: hhmi.substr(0,2) + ':' + hhmi.substr(2,2), text: txt, repeat: rep });
+      }
     }
     count++;
   });
@@ -2002,29 +2098,67 @@ function importIcs(text){
   return count;
 }
 
-function parseRRuleFreq(rrule){
+var ICS_DAY = ['SU','MO','TU','WE','TH','FR','SA'];
+
+/* Map an RRULE onto the app's recurrence model, or null if the model can't
+   represent it faithfully (INTERVAL>1, COUNT/UNTIL, multi-day BYDAY, "last
+   weekday", BYSETPOS etc.). Unrepresentable rules import as a single event
+   rather than as a wrong repeating one; the caller counts them. */
+function icsRecurrence(rrule, jd){
   if (!rrule) return null;
-  var parts = {};
-  rrule.split(';').forEach(function(p){
-    var kv = p.split('=');
-    parts[kv[0]] = kv[1];
+  var p = {};
+  rrule.split(';').forEach(function(part){
+    var kv = part.split('=');
+    p[kv[0].toUpperCase()] = kv[1];
   });
-  if (parts.FREQ === 'DAILY') return 'daily';
-  if (parts.FREQ === 'WEEKLY') return 'weekly';
-  if (parts.FREQ === 'YEARLY') return parts.BYDAY ? 'yearlyWeekday' : 'yearly';
-  if (parts.FREQ === 'MONTHLY') return parts.BYDAY ? 'monthlyWeekday' : 'monthly';
+  var allowed = { FREQ:1, INTERVAL:1, BYDAY:1, BYMONTH:1, BYMONTHDAY:1, WKST:1 };
+  for (var k in p){ if (!allowed.hasOwnProperty(k)) return null; }
+  if (p.INTERVAL && parseInt(p.INTERVAL, 10) !== 1) return null;
+  var origin = FromJul(jd);
+  var dow = ((jd % 7) + 1) % 7;
+  var by = p.BYDAY;
+  var nth = null;
+  if (by){
+    var bm = by.match(/^\+?([1-5])([A-Z]{2})$/);
+    if (bm && bm[2] === ICS_DAY[dow] && parseInt(bm[1], 10) === Math.ceil(origin.d / 7)) nth = true;
+  }
+  var bmd = p.BYMONTHDAY ? parseInt(p.BYMONTHDAY, 10) : null;
+  var bmo = p.BYMONTH ? parseInt(p.BYMONTH, 10) : null;
+  switch (p.FREQ){
+    case 'DAILY':
+      return (by || bmd || bmo) ? null : 'daily';
+    case 'WEEKLY':
+      if (bmd || bmo) return null;
+      return (!by || by === ICS_DAY[dow]) ? 'weekly' : null;
+    case 'MONTHLY':
+      if (bmo) return null;
+      if (by) return (nth && !bmd) ? 'monthlyWeekday' : null;
+      return (bmd === null || bmd === origin.d) ? 'monthly' : null;
+    case 'YEARLY':
+      if (bmo !== null && bmo !== origin.m) return null;
+      if (by) return (nth && bmo === origin.m && !bmd) ? 'yearlyWeekday' : null;
+      return (bmd === null || bmd === origin.d) ? 'yearly' : null;
+  }
   return null;
 }
 
 function applyIcsComponent(comp){
   var dtRaw = comp.props['DTSTART'];
-  if (!dtRaw) return 0;
-  var m = dtRaw.match(/^(\d{4})(\d{2})(\d{2})(T(\d{2})(\d{2}))?/);
-  if (!m) return 0;
+  var m = dtRaw ? dtRaw.match(/^(\d{4})(\d{2})(\d{2})(T(\d{2})(\d{2})(?:\d{2})?)?(Z)?/) : null;
+  if (!m){ importSkipped++; return 0; }
   var y = parseInt(m[1],10), mo = parseInt(m[2],10), da = parseInt(m[3],10);
   var hasTime = !!m[4];
-  var jd;
-  try { jd = ToJul(y, mo, da); } catch(e){ return 0; }
+  var hh = m[5], mi = m[6];
+  // A trailing Z means UTC: convert to the viewer's local wall time (modern dates only;
+  // JS Date is proleptic Gregorian). TZID-qualified times are left as written.
+  if (hasTime && m[7] && y >= 1970){
+    var loc = new Date(Date.UTC(y, mo-1, da, parseInt(hh,10), parseInt(mi,10)));
+    y = loc.getFullYear(); mo = loc.getMonth()+1; da = loc.getDate();
+    hh = pad(loc.getHours(),2); mi = pad(loc.getMinutes(),2);
+  }
+  if (hasTime && !validTime(parseInt(hh,10), parseInt(mi,10))){ importSkipped++; return 0; }
+  var jd = validDate(y, mo, da);
+  if (jd < 0){ importSkipped++; return 0; }
   var summary = comp.props['SUMMARY'] ? icsUnescape(comp.props['SUMMARY']) : '';
   var desc = comp.props['DESCRIPTION'] ? icsUnescape(comp.props['DESCRIPTION']) : '';
   if (comp.type === 'VJOURNAL'){
@@ -2033,9 +2167,11 @@ function applyIcsComponent(comp){
     var d1 = ensureDay(jd);
     d1.notes = (d1.notes ? d1.notes + '\n' : '') + noteText;
   } else {
-    var freq = parseRRuleFreq(comp.props['RRULE']);
+    var freq = icsRecurrence(comp.props['RRULE'], jd);
+    if (comp.props['RRULE'] && !freq) importApprox++;          // rule couldn't be represented -> single event
+    else if (freq && (comp.props['EXDATE'] || comp.props['RDATE'])) importApprox++;  // exceptions/extra dates dropped
     ensureDay(jd).appts.push({
-      time: hasTime ? (m[5] + ':' + m[6]) : '',
+      time: hasTime ? (hh + ':' + mi) : '',
       text: summary || desc || '(untitled)',
       allDay: !hasTime,
       repeat: freq ? { freq: freq } : null
@@ -2049,6 +2185,7 @@ function handleImportFile(file){
   reader.onload = function(e){
     var text = e.target.result || '';
     var count;
+    importSkipped = 0; importApprox = 0;
     if (/BEGIN:VCALENDAR/i.test(text)){
       count = importIcs(text);
     } else {
@@ -2056,7 +2193,10 @@ function handleImportFile(file){
     }
     saveDayData();
     render();
-    showImportStatus('imported ' + count + ' item(s)');
+    var msg = 'imported ' + count + ' item(s)';
+    if (importSkipped) msg += ', skipped ' + importSkipped + ' invalid';
+    if (importApprox) msg += ', ' + importApprox + ' recurrence(s) simplified';
+    showImportStatus(msg);
   };
   reader.onerror = function(){ showImportStatus('could not read file'); };
   reader.readAsText(file);
@@ -2071,7 +2211,7 @@ function openDayPanel(jd, parts, holidayName, moonInfo, seasonInfo, recurringLis
   document.getElementById('dpDate').textContent = dow + ', ' + MonthName[parts.m] + ' ' + parts.d + ', ' + parts.y;
   document.getElementById('dpJdn').textContent = 'JDN ' + jd;
   document.getElementById('dpIso').textContent = 'ISO week ' + pad(iso.week,2);
-  document.getElementById('dpBuild').textContent = 'build 20261102_45_21:48:49';
+  document.getElementById('dpBuild').textContent = 'build 20261123_48_20:01:40';
   document.getElementById('dpHoliday').textContent = holidayName || '';
   document.getElementById('dpMoon').textContent = moonInfo ? (moonInfo.glyph + ' ' + moonInfo.label + ' \u2014 ' + moonInfo.time) : '';
   document.getElementById('dpSeason').textContent = seasonInfo ? (seasonInfo.label + ' \u2014 ' + seasonInfo.time) : '';
